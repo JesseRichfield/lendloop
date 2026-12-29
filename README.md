@@ -86,3 +86,22 @@ All HTTP Request nodes have **Retry on Fail** enabled (`maxTries: 3`, `waitBetwe
    ```powershell
    npx convex env set N8N_WEBHOOK_URL https://<tunnel>.trycloudflare.com/webhook/lendloop-events
    ```
+
+## Security & Data-Minimization Decisions
+
+- **Public `/` directory (`tools.listPublic`)**: returns only `{ _id, name, category }`. Owner identity, descriptions, pickup locations, and availability stay behind Clerk authentication so unauthenticated visitors cannot harvest member PII or infer when items are away from home.
+- **Minimal overdue webhook payload (`GET /webhooks/n8n/overdue`)**: returns only `{ requestId, toolName, endDate, status }` for approved loans past `endDate`. Emails, Clerk IDs, locations, and messages are excluded so automation only sees what it needs to trigger a reminder.
+- **Server-side RBAC (`convex/lib/rbac.ts`)**: UI hiding is only a convenience; `requireAuth`, `requireAdmin`, and `assertOwnerOrAdmin` run inside Convex queries and mutations against `users.role` in the database so a modified client cannot escalate privileges or mutate another user's records.
+- **HMAC-SHA256 + replay protection (`convex/lib/hmac.ts`)**: every outbound/inbound webhook signs `<timestamp>.<rawBody>` as `X-LendLoop-Signature: sha256=<hex>`, rejects timestamps older than 5 minutes, and compares digests in constant time to prevent spoofing, tampering, and timing attacks.
+- **Idempotent write-backs (`processedIdempotencyKeys`)**: `POST /webhooks/n8n/callback` deduplicates deliveries by `idempotencyKey` (or `X-LendLoop-Event-Id`), so n8n retries and duplicate webhook deliveries never double-apply state changes.
+- **Secret isolation**: secrets live in environment variables (`.env.local`, Convex Dashboard env vars, and `$env.*` in n8n) and are never hardcoded in workflow JSONs or client bundles.
+
+## What I Would Change for Production
+
+- **Permanent HTTPS automation hosting**: replace the Cloudflare quick tunnel with self-hosted n8n behind a proper HTTPS reverse proxy (or n8n Cloud / AWS ECS with a stable domain and health checks).
+- **Managed secrets & key rotation**: rotate the development keys and move `WEBHOOK_SIGNING_SECRET`, Clerk keys, and integration credentials into a managed secrets store (e.g., AWS Secrets Manager) with automated rotation.
+- **Real notification channels**: remove or gate the public `/api/mock-logger` endpoint and swap in real email/Slack/SMS delivery with proper bounce/failure handling.
+- **Production Clerk instance**: switch from a development instance to a production Clerk instance on a custom domain with stricter session policies and MFA for admins.
+- **Observability & immutable auditing**: add structured logging, error tracking, and alerting (e.g., Sentry/Datadog) and stream audit events to append-only/immutable storage (CloudTrail-style).
+- **Rate limiting, CI & testing**: add rate limiting on HTTP webhook endpoints, automated unit/integration tests for RBAC/HMAC/idempotency in CI, and branch protection.
+- **CORS, retention & compliance**: enforce strict CORS, define data-retention/deletion policies for logs and completed loans, and apply applicable privacy/compliance controls (GDPR/POPIA, or HIPAA if ever handling healthcare-adjacent data).
