@@ -1,0 +1,31 @@
+{
+  "name": "lendloop",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "lint": "eslint",
+    "typecheck": "tsc --noEmit",
+    "convex:dev": "convex dev",
+    "n8n:up": "docker compose -f n8n/docker-compose.yml up -d",
+    "n8n:down": "docker compose -f n8n/docker-compose.yml down"
+  },
+  "dependencies": {
+    "@clerk/nextjs": "^7.15.3",
+    "convex": "^1.52.0",
+    "lucide-react": "^1.96.0",
+    "next": "^16.5.3",
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0"
+  },
+  "devDependencies": {
+    "@tailwindcss/postcss": "^4.3.5",
+    "@types/node": "^22.15.0",
+    "@types/react": "^19.2.0",
+    "@types/react-dom": "^19.2.0",
+    "tailwindcss": "^4.3.5",
+    "typescript": "^5.9.0"
+  }
+}

@@ -1,0 +1,40 @@
+{
+  "name": "LendLoop Error Handler",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "error-trigger",
+      "name": "Error Trigger",
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [220, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.NOTIFICATION_MOCK_URL }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ source: 'n8n-error-handler', severity: 'error', workflow: $json.workflow?.name || 'unknown', workflowId: $json.workflow?.id || null, executionId: $json.execution?.id || null, lastNode: $json.execution?.lastNodeExecuted || null, errorMessage: $json.execution?.error?.message || 'Unknown workflow error', occurredAt: new Date().toISOString() }) }}",
+        "options": {}
+      },
+      "id": "log-workflow-error",
+      "name": "Log Error to Mock Endpoint",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [480, 300],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
+    }
+  ],
+  "connections": {
+    "Error Trigger": {
+      "main": [[{ "node": "Log Error to Mock Endpoint", "type": "main", "index": 0 }]]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  }
+}

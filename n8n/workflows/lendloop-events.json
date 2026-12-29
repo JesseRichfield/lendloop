@@ -1,0 +1,72 @@
+{
+  "name": "LendLoop Notification & Writeback (Mock)",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "lendloop-events",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "webhook-trigger",
+      "name": "Convex Webhook Trigger",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [220, 300],
+      "webhookId": "lendloop-events"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Verify HMAC-SHA256 signature from Convex (X-LendLoop-Signature)\nconst crypto = require('crypto');\nconst secret = $env.WEBHOOK_SIGNING_SECRET || '';\nconst headers = $input.first().json.headers || {};\nconst body = $input.first().json.body || $input.first().json;\nconst raw = JSON.stringify(body);\nconst ts = headers['x-lendloop-timestamp'] || headers['X-LendLoop-Timestamp'] || '';\nconst sig = headers['x-lendloop-signature'] || headers['X-LendLoop-Signature'] || '';\n\nconst expected = 'sha256=' + crypto.createHmac('sha256', secret).update(`${ts}.${raw}`).digest('hex');\nconst valid = secret.length > 0 && sig === expected;\n\nreturn [{\n  json: {\n    verified: valid,\n    event: body,\n    idempotencyKey: body.eventId || headers['x-lendloop-event-id'] || '',\n    timestamp: new Date().toISOString(),\n  }\n}];"
+      },
+      "id": "verify-hmac",
+      "name": "Verify HMAC Signature",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [460, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.NOTIFICATION_MOCK_URL || 'http://host.docker.internal:3000/api/mock-logger' }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ source: 'n8n', verified: $json.verified, event: $json.event }) }}",
+        "options": {}
+      },
+      "id": "mock-notify",
+      "name": "POST Mock Logger",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [700, 300],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ ok: true, idempotencyKey: $('Verify HMAC Signature').first().json.idempotencyKey, verified: $('Verify HMAC Signature').first().json.verified }) }}",
+        "options": {}
+      },
+      "id": "respond-ok",
+      "name": "Respond to Webhook",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [940, 300]
+    }
+  ],
+  "connections": {
+    "Convex Webhook Trigger": {
+      "main": [[{ "node": "Verify HMAC Signature", "type": "main", "index": 0 }]]
+    },
+    "Verify HMAC Signature": {
+      "main": [[{ "node": "POST Mock Logger", "type": "main", "index": 0 }]]
+    },
+    "POST Mock Logger": {
+      "main": [[{ "node": "Respond to Webhook", "type": "main", "index": 0 }]]
+    }
+  },
+  "active": false,
+  "settings": { "executionOrder": "v1" }
+}
